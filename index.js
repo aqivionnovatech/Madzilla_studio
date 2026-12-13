@@ -37,6 +37,58 @@
     }
   });
 
+  /* ---------- Order form ---------- */
+  var orderForm = document.getElementById("order-form");
+  var orderStatus = document.getElementById("order-status");
+
+  function fieldValue(form, name) {
+    var field = form.elements[name];
+    if (!field || typeof field.value !== "string") return "";
+    return field.value.trim().replace(/\s+/g, " ");
+  }
+
+  if (orderForm) {
+    orderForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+
+      if (typeof orderForm.reportValidity === "function" && !orderForm.reportValidity()) {
+        if (orderStatus) {
+          orderStatus.classList.add("is-error");
+          orderStatus.textContent = "Lengkapi kolom yang wajib diisi.";
+        }
+        return;
+      }
+
+      var name = fieldValue(orderForm, "name");
+      var phone = fieldValue(orderForm, "phone");
+      var service = fieldValue(orderForm, "service");
+      var qty = fieldValue(orderForm, "qty");
+      var detail = orderForm.elements.detail ? orderForm.elements.detail.value.trim() : "";
+
+      var lines = [
+        "Halo Madzilla3DPrintStudio, saya ingin pesan cetak 3D.",
+        "",
+        "Nama: " + name,
+        "Nomor WhatsApp: " + phone,
+        "Jenis cetak: " + service
+      ];
+      if (qty) lines.push("Jumlah: " + qty);
+      lines.push("Detail pesanan: " + detail);
+
+      var url = buildWhatsAppUrl(lines.join("\n"));
+      var opened = window.open(url, "_blank", "noopener");
+
+      if (orderStatus) {
+        orderStatus.classList.remove("is-error");
+        orderStatus.textContent = opened
+          ? "WhatsApp dibuka di tab baru. Tekan kirim di WhatsApp untuk menyelesaikan pesanan."
+          : "Mengalihkan ke WhatsApp...";
+      }
+
+      if (!opened) window.location.href = url;
+    });
+  }
+
   /* ---------- Sticky header state ---------- */
   var header = document.getElementById("site-header");
 
@@ -337,29 +389,56 @@
   var lightboxClose = document.getElementById("lightbox-close");
   var lightboxPrev = document.getElementById("lightbox-prev");
   var lightboxNext = document.getElementById("lightbox-next");
+  var lightboxVideo = document.getElementById("lightbox-video");
   var triggers = Array.prototype.slice.call(document.querySelectorAll("[data-lightbox]"));
   var currentIndex = 0;
 
   var gallery = triggers.map(function (trigger) {
     var img = trigger.querySelector("img");
+    var videoSrc = trigger.getAttribute("data-video");
     var tag = trigger.querySelector(".tag");
     var label = trigger.querySelector(".portfolio-caption > span:last-child");
     return {
-      src: img ? img.getAttribute("src") : "",
+      type: videoSrc ? "video" : "image",
+      src: videoSrc || (img ? img.getAttribute("src") : ""),
+      poster: img ? img.getAttribute("src") : "",
       alt: img ? img.getAttribute("alt") : "",
-      caption:
-        (tag ? tag.textContent.trim() : "") +
-        (label ? " · " + label.textContent.trim() : "")
+      caption: videoSrc
+        ? trigger.getAttribute("data-title") || (img ? img.getAttribute("alt") : "")
+        : (tag ? tag.textContent.trim() : "") +
+          (label ? " · " + label.textContent.trim() : "")
     };
   });
+
+  function stopLightboxVideo() {
+    if (!lightboxVideo) return;
+    lightboxVideo.pause();
+    lightboxVideo.removeAttribute("src");
+    lightboxVideo.removeAttribute("poster");
+    lightboxVideo.load();
+  }
 
   function renderLightbox(index) {
     if (!gallery.length) return;
     currentIndex = (index + gallery.length) % gallery.length;
     var item = gallery[currentIndex];
-    lightboxImg.setAttribute("src", item.src);
-    lightboxImg.setAttribute("alt", item.alt);
+    var isVideo = item.type === "video" && lightboxVideo;
+
+    lightboxImg.hidden = Boolean(isVideo);
+    if (lightboxVideo) lightboxVideo.hidden = !isVideo;
     lightboxCaption.textContent = item.caption;
+
+    if (isVideo) {
+      lightboxImg.removeAttribute("src");
+      lightboxVideo.setAttribute("src", item.src);
+      if (item.poster) lightboxVideo.setAttribute("poster", item.poster);
+      var attempt = lightboxVideo.play();
+      if (attempt && typeof attempt.catch === "function") attempt.catch(function () {});
+    } else {
+      stopLightboxVideo();
+      lightboxImg.setAttribute("src", item.src);
+      lightboxImg.setAttribute("alt", item.alt);
+    }
   }
 
   function openLightbox(index) {
@@ -371,6 +450,7 @@
 
   function closeLightbox() {
     if (!lightbox) return;
+    stopLightboxVideo();
     if (lightbox.open) lightbox.close();
     document.body.classList.remove("menu-open");
   }
@@ -411,6 +491,7 @@
     });
 
     lightbox.addEventListener("close", function () {
+      stopLightboxVideo();
       document.body.classList.remove("menu-open");
     });
   }
